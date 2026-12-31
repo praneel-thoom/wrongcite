@@ -61,3 +61,28 @@ def test_clear_errors(tmp_path):
     path.write_bytes(make_pdf(["No citations here at all."], []).replace(b"References", b"Referencez"))
     with pytest.raises(pdf.UnreadablePaper):
         pdf.read_paper(path)
+
+
+def test_intervals_are_not_citations():
+    found = pdf._numeric_citations(["The score is scaled to the range [0, 1] for all of them."], {"1": "x"})
+    assert not list(found)
+
+
+def test_no_stray_commas_are_left():
+    references = {str(n): "x" for n in range(1, 4)}
+    found = refs(pdf._numeric_citations(["This has been studied before [1], [2], [3] in depth."], references))
+    assert found["1"] == "This has been studied before [CIT], in depth."
+    assert found["3"].count(",") <= 1
+
+
+def test_references_without_indents(tmp_path):
+    # AAAI style: continuation lines start at the same edge as new entries.
+    body = [f"We follow the earlier work on topic {n} here (Author{w}, 2024)." for n, w in enumerate("abcdefg")]
+    references = [line for w in "abcdefg" for line in (
+        f"Author{w}, B.; and Other, C. 2024. A long title that is bro-",
+        f"ken over lines about topic{w}. In Proceedings of Something.")]
+    path = tmp_path / "a.pdf"
+    path.write_bytes(make_pdf(body, references))
+    paper = pdf.read_paper(path)
+    assert len(paper.references) == 7
+    assert pdf.title_of(paper.references["0"]) == "A long title that is broken over lines about topica"

@@ -14,10 +14,10 @@ from . import config
 
 _SYSTEM = "You check whether a citation points to the right paper."
 _QUESTION = (
-    "Could an author reasonably cite this paper at [CIT]? Citing it as the source of a named "
-    "method, model, dataset or tool counts, and so does citing it as one example of the work "
-    "described. Answer No if the sentence means a different method, dataset or topic. "
-    "Answer with one word, Yes or No."
+    "Is the paper at least loosely related to what the sentence says around [CIT]? Citing a "
+    "named method, dataset or tool, a survey, a textbook, an early paper or one example from "
+    "another field all count as related. Answer No only if the paper is about a clearly "
+    "different subject. Answer with one word, Yes or No."
 )
 
 

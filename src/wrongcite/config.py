@@ -8,7 +8,7 @@ MODEL_THREADS = int(os.getenv("WRONGCITE_MODEL_THREADS", "0"))  # 0 lets Ollama 
 
 # Chosen on four papers, then tested on four others (see eval/). Changing the
 # model or the prompt in judge.py means this has to be chosen again.
-THRESHOLD = float(os.getenv("WRONGCITE_THRESHOLD", "0.265"))
+THRESHOLD = float(os.getenv("WRONGCITE_THRESHOLD", "0.5"))
 
 DATA_DIR = Path(os.getenv("WRONGCITE_DATA_DIR", "data"))
 CONCURRENCY = int(os.getenv("WRONGCITE_CONCURRENCY", "4"))

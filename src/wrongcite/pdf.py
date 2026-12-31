@@ -54,6 +54,7 @@ _REFERENCES = re.compile(r"(\d+\.?\s*)?(references|bibliography)")
 _AFTER_REFERENCES = re.compile(
     r"(appendix|appendices|supplementary|neurips paper checklist|checklist)\b"
 )
+_NAME_FIRST = re.compile(r"[^\W\d_][\w'\-]*(?: [\w'\-]+){0,3}, (?:[A-Z]\.|[A-Z][a-z]+[;,. ])")
 _YEAR = r"(?:19|20)\d\d"
 
 
@@ -138,9 +139,16 @@ def read_references(lines: list[Line]) -> tuple[str, dict[str, str]]:
     edge: dict = {}
     for line in rest:
         edge[line.column] = min(edge.get(line.column, line.x), line.x)
+    at_edge = [line.x < edge[line.column] + 4 for line in rest]
+    # Some styles (AAAI) don't indent the rest of an entry. There, an entry
+    # starts with "Surname, A." after a line that ends in a full stop.
+    flat = sum(at_edge) > 0.85 * len(rest)
     blocks: list[list[str]] = []
-    for line in rest:
-        if line.x < edge[line.column] + 4:
+    for i, line in enumerate(rest):
+        starts = at_edge[i]
+        if flat and blocks:
+            starts = rest[i - 1].text.endswith(".") and bool(_NAME_FIRST.match(line.text))
+        if starts:
             blocks.append([line.text])
         elif blocks:
             blocks[-1].append(line.text)
@@ -202,10 +210,19 @@ _AUTHOR_YEAR = re.compile(
 )
 
 
+def _tidy(text: str) -> str:
+    """Removes the stray commas that dropped citations leave behind."""
+    text = re.sub(r",\s*(?=\[CIT\])", " ", " ".join(text.split()))
+    text = re.sub(r"(\s*,)+(\s*,)", ",", text)
+    return re.sub(r"\s+([,.;)])", r"\1", text)
+
+
 def _numeric_citations(sentences, references):
     for i, sentence in enumerate(sentences):
         spans: dict[str, list] = {}
         for m in _NUMERIC.finditer(sentence):
+            if "0" in re.split(r"[\s,-]+", m[1]):
+                continue  # an interval such as [0, 1], not a citation
             for part in m[1].split(","):
                 ends = [int(n) for n in part.split("-")]
                 if ends[-1] - ends[0] > 50:
@@ -216,7 +233,7 @@ def _numeric_citations(sentences, references):
             if ref in references:
                 text = _NUMERIC.sub(lambda m: "[CIT]" if m.span() in at else "", sentence)
                 before = _NUMERIC.sub("", sentences[i - 1])[-300:] if i else ""
-                yield Citation(ref, " ".join(text.split()), before)
+                yield Citation(ref, _tidy(text), _tidy(before))
 
 
 def _author_year_citations(sentences, references):

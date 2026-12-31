@@ -2,7 +2,7 @@
 
 Finds citations in a paper that may point to the wrong source. Upload one PDF, and it lists the citations worth a second look. It runs on a small local model, with no paid API and no GPU needed.
 
-It answers one question per citation: **could an author reasonably cite this paper here?** It does not check numbers, quotes or whether a claim is overstated.
+It answers one question per citation: **is this paper at least loosely related to what the sentence says?** It does not check numbers, quotes or whether a claim is overstated.
 
 ## How it works
 
@@ -15,18 +15,18 @@ The run is a LangGraph graph with one task per reference and one per citation. F
 
 ## How well it works
 
-Tested on four computer science papers that were not used for tuning:
+Tested on 509 citations from 31 papers that were not used for tuning, across eight arXiv categories:
 
-| | Result |
-|-|-|
-| Good citations wrongly flagged | 6 of 86 (7%) |
-| Unrelated paper swapped in, flagged | 46 of 48 (96%) |
-| Another reference from the same paper swapped in, flagged | 23 of 48 (48%) |
-| Median time per citation on 4 CPU cores | 5.8 s |
+| | This app | Embedding similarity |
+|-|-|-|
+| Real citations wrongly flagged | 6 of 245 (2%) | 6 of 245 (2%) |
+| Unrelated paper swapped in, caught | 83 of 89 (93%) | 43 of 89 (48%) |
+| Paper by the same first author swapped in, caught | 39 of 60 (65%) | 23 of 60 (38%) |
+| Another reference from the same paper swapped in, caught | 49 of 115 (43%) | 25 of 115 (22%) |
 
-The wrong citations were made on purpose by swapping papers. A flag means "worth a look", not "wrong": a paper with 40 good citations would get about 3 false flags. Details are in [eval/RESULTS.md](eval/RESULTS.md), and `python eval/score.py` recomputes the table.
+The embedding column is nomic-embed-text, with its cutoff moved so both flag the same number of real citations. The wrong citations were made on purpose by swapping papers. All six flagged real citations were good ones when checked by hand, so the test found no real mistakes in published papers. Details are in [eval/RESULTS-round3.md](eval/RESULTS-round3.md), and `python eval/score.py` recomputes the table.
 
-The app sends the model the same wording as the test and uses the same threshold. Two later fixes to how references are read help it find more papers. They came after the test and are not reflected in these numbers.
+All test references were found on arXiv. Accuracy on papers found through Crossref or OpenAlex has not been measured.
 
 ## Run it
 
@@ -62,7 +62,7 @@ Set these as environment variables.
 - Papers need a "References" or "Bibliography" heading. Scanned PDFs and superscript citation numbers aren't supported.
 - "Paper not found" does not mean a reference is made up. Books and websites are often missing from these databases.
 - arXiv limits how fast it can be asked, so a long reference list takes a few minutes, and longer if arXiv says to slow down.
-- The Crossref and OpenAlex lookups have only been tested against simulated replies so far.
+- A wrong paper on the right topic is often missed. More than half of same-paper swaps got through.
 - There is no per-visitor limit or sign-in yet. Add one before opening it to the public.
 
 ## Tests
