@@ -49,6 +49,8 @@ Set these as environment variables.
 | `WRONGCITE_MAX_PAGES` | 60 | Page limit |
 | `WRONGCITE_MAX_MB` | 15 | Upload size limit |
 | `WRONGCITE_MAX_QUEUE` | 5 | Papers that can be waiting or running |
+| `WRONGCITE_MAX_PER_VISITOR` | no limit | Papers one visitor can check in 24 hours |
+| `WRONGCITE_MAX_PER_DAY` | no limit | Papers the whole site accepts in 24 hours |
 | `WRONGCITE_KEEP_HOURS` | 24 | How long results are kept |
 | `WRONGCITE_SOURCES` | `arxiv,crossref,openalex` | Where to look for papers |
 | `WRONGCITE_CONTACT_EMAIL` | none | Gives you Crossref's faster queue |
@@ -57,13 +59,27 @@ Set these as environment variables.
 
 `src/wrongcite/config.py` has the rest. If you change the model or its wording, the threshold has to be chosen again.
 
+## Put it online
+
+`deploy_modal.py` hosts it on [Modal](https://modal.com). The site runs on a small CPU container, and a T4 GPU starts only for the model checks. Both shut down when nobody is using them.
+
+```bash
+pip install modal
+modal setup
+modal deploy deploy_modal.py
+```
+
+Before sharing the link, set a monthly budget and a spend limit on Modal's [usage page](https://modal.com/settings/usage). The site accepts 5 papers a day from each visitor and 30 in total, which you can change in `deploy_modal.py`.
+
+The site works on the container's own disk and copies its data to a Modal Volume every few seconds. If the container is lost, a check continues from the last copy. PDFs are deleted once checked, and results after about a day. Visitor addresses are stored only as salted hashes, to count uploads.
+
 ## Known limits
 
 - Papers need a "References" or "Bibliography" heading. Scanned PDFs and superscript citation numbers aren't supported.
 - "Paper not found" does not mean a reference is made up. Books and websites are often missing from these databases.
 - arXiv limits how fast it can be asked, so a long reference list takes a few minutes, and longer if arXiv says to slow down.
 - A wrong paper on the right topic is often missed. More than half of same-paper swaps got through.
-- There is no per-visitor limit or sign-in yet. Add one before opening it to the public.
+- There is no sign-in. A public site relies on the daily limits below.
 
 ## Tests
 

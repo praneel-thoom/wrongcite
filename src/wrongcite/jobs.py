@@ -5,8 +5,10 @@ starts, and the graph continues them from the last finished task.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
+import secrets
 import sqlite3
 import threading
 import time
@@ -25,11 +27,17 @@ CREATE TABLE IF NOT EXISTS jobs (
   id TEXT PRIMARY KEY, name TEXT, state TEXT, error TEXT, report TEXT, created REAL);
 CREATE TABLE IF NOT EXISTS steps (
   job TEXT, kind TEXT, key TEXT, PRIMARY KEY (job, kind, key));
+CREATE TABLE IF NOT EXISTS visits (visitor TEXT, at REAL);
+CREATE TABLE IF NOT EXISTS salt (value TEXT);
 """
 
 
 class QueueFull(Exception):
     pass
+
+
+class LimitReached(Exception):
+    """The message is safe to show to a user."""
 
 
 class Jobs:
@@ -44,6 +52,8 @@ class Jobs:
         self.db = sqlite3.connect(folder / "jobs.db", check_same_thread=False)
         self.db.executescript(_TABLES)
         self._write("UPDATE jobs SET state = 'queued' WHERE state = 'running'")
+        self._write("INSERT INTO salt SELECT ? WHERE NOT EXISTS (SELECT 1 FROM salt)", (secrets.token_hex(16),))
+        self.salt = self._read("SELECT value FROM salt")[0][0]
 
     def _write(self, sql: str, args=()):
         with self.lock, self.db:
@@ -60,9 +70,23 @@ class Jobs:
         waiting = "SELECT COUNT(*) FROM jobs WHERE state IN ('queued', 'running')"
         return self._read(waiting)[0][0] < config.MAX_QUEUE
 
-    def add(self, name: str, pdf: bytes) -> str:
+    def _count_visit(self, visitor: str):
+        """Records an upload, or refuses it. Addresses are only kept hashed, for a day."""
+        visitor = hashlib.sha256((self.salt + visitor).encode()).hexdigest()
+        with self.lock, self.db:
+            self.db.execute("DELETE FROM visits WHERE at < ?", (time.time() - 86400,))
+            count = lambda sql, *args: self.db.execute("SELECT COUNT(*) FROM visits" + sql, args).fetchone()[0]
+            if 0 < config.MAX_PER_VISITOR <= count(" WHERE visitor = ?", visitor):
+                raise LimitReached(
+                    f"You can check {config.MAX_PER_VISITOR} papers a day. Please come back tomorrow.")
+            if 0 < config.MAX_PER_DAY <= count(""):
+                raise LimitReached("The site has reached its limit for today. Please come back tomorrow.")
+            self.db.execute("INSERT INTO visits VALUES (?, ?)", (visitor, time.time()))
+
+    def add(self, name: str, pdf: bytes, visitor: str = "") -> str:
         if not self.has_room():
             raise QueueFull
+        self._count_visit(visitor)
         job = uuid.uuid4().hex
         self.upload_path(job).write_bytes(pdf)
         self._write("INSERT INTO jobs VALUES (?, ?, 'queued', NULL, NULL, ?)",

@@ -19,6 +19,9 @@ MAX_MB = int(os.getenv("WRONGCITE_MAX_MB", "15"))
 MAX_PAGES = int(os.getenv("WRONGCITE_MAX_PAGES", "60"))
 MAX_CITATIONS = int(os.getenv("WRONGCITE_MAX_CITATIONS", "40"))
 MAX_QUEUE = int(os.getenv("WRONGCITE_MAX_QUEUE", "5"))
+# Papers accepted in any 24 hours. 0 means no limit, which suits your own computer.
+MAX_PER_VISITOR = int(os.getenv("WRONGCITE_MAX_PER_VISITOR", "0"))
+MAX_PER_DAY = int(os.getenv("WRONGCITE_MAX_PER_DAY", "0"))
 KEEP_HOURS = float(os.getenv("WRONGCITE_KEEP_HOURS", "24"))
 
 # Optional. Crossref gives named callers a faster queue, and OpenAlex gives

@@ -162,6 +162,6 @@ function open() {
 }
 window.addEventListener("popstate", open);
 call("/api/limits").then((l) => {
-  $("limits").textContent = `One PDF, up to ${l.mb} MB and ${l.pages} pages. Up to ${l.citations} citations are checked, covering every reference once before repeating any. The PDF is deleted after the check and results after ${l.hours} hours.`;
+  $("limits").textContent = `One PDF, up to ${l.mb} MB and ${l.pages} pages. Up to ${l.citations} citations are checked, covering every reference once before repeating any.${l.papers ? ` You can check ${l.papers} papers a day.` : ""} The PDF is deleted after the check, and results after about ${l.hours} hours.`;
 }).catch(() => {});
 open();

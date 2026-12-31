@@ -1,6 +1,7 @@
 """The website: upload one PDF, watch progress, read the results."""
 from __future__ import annotations
 
+import ipaddress
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -9,22 +10,43 @@ from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from . import config
-from .jobs import Jobs, QueueFull
+from .backup import Backup
+from .jobs import Jobs, LimitReached, QueueFull
+from .judge import Judge
 
 _PAGE = Path(__file__).parent / "static" / "index.html"
 _POLICY = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; "
            "form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 
 
-def create_app(jobs: Jobs | None = None, start_worker: bool = True) -> FastAPI:
+def _visitor(request: Request) -> str:
+    """The caller's address. IPv6 users get a whole /64, so that counts as one."""
+    host = request.client.host if request.client else ""
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return host
+    if address.version == 6 and not address.ipv4_mapped:
+        return str(ipaddress.ip_network((address, 64), strict=False))
+    return str(getattr(address, "ipv4_mapped", None) or address)
+
+
+def create_app(jobs: Jobs | None = None, start_worker: bool = True, backup: Backup | None = None,
+               judge: Judge | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        app.state.jobs = jobs or Jobs(config.DATA_DIR)
+        if backup:
+            backup.restore()
+        app.state.jobs = jobs or Jobs(config.DATA_DIR, judge=judge)
+        if backup:
+            threading.Thread(target=backup.work, daemon=True).start()
         if start_worker:
             threading.Thread(target=app.state.jobs.work, daemon=True).start()
         yield
         app.state.jobs.stopping = True
         app.state.jobs.wake.set()
+        if backup:
+            backup.finish()
 
     app = FastAPI(title="wrongcite", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -54,7 +76,7 @@ def create_app(jobs: Jobs | None = None, start_worker: bool = True) -> FastAPI:
     @app.get("/api/limits")
     def limits():
         return {"mb": config.MAX_MB, "pages": config.MAX_PAGES,
-                "citations": config.MAX_CITATIONS, "hours": config.KEEP_HOURS}
+                "citations": config.MAX_CITATIONS, "papers": config.MAX_PER_VISITOR, "hours": config.KEEP_HOURS}
 
     @app.post("/api/jobs", status_code=201)
     def upload(request: Request, file: UploadFile):
@@ -64,7 +86,9 @@ def create_app(jobs: Jobs | None = None, start_worker: bool = True) -> FastAPI:
         if not pdf.startswith(b"%PDF"):
             raise HTTPException(415, "That file isn't a PDF.")
         try:
-            return {"id": request.app.state.jobs.add(file.filename or "paper.pdf", pdf)}
+            return {"id": request.app.state.jobs.add(file.filename or "paper.pdf", pdf, _visitor(request))}
+        except LimitReached as e:
+            raise HTTPException(429, str(e))
         except QueueFull:
             raise HTTPException(503, "Too many papers are waiting. Please try again in a few minutes.")
 
